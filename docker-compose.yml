@@ -1,0 +1,22 @@
+services:
+  mosaic:
+    build: .
+    image: mosaic-rework:latest
+    container_name: mosaic-rework
+    ports:
+      - "8000:8000"
+    environment:
+      # SQLite 数据库放在挂载卷中，重启/重建容器数据不丢
+      MOSAIC_DB: /data/mosaic.db
+    volumes:
+      - mosaic-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  mosaic-data:

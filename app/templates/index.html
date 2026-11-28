@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>马赛克返工台</title>
+<style>
+  :root { --bd:#d7dce3; --bg:#f4f6f9; --pri:#2563eb; --warn:#b91c1c; --ok:#15803d; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+         background:var(--bg); color:#1f2937; }
+  header { background:#111827; color:#fff; padding:10px 18px; display:flex;
+           align-items:baseline; gap:14px; }
+  header h1 { font-size:18px; margin:0; }
+  header .wall { font-size:13px; color:#9ca3af; }
+  main { display:grid; grid-template-columns:minmax(420px,1fr) 380px; gap:14px;
+         padding:14px; align-items:start; }
+  .card { background:#fff; border:1px solid var(--bd); border-radius:10px; padding:12px; }
+  .card h2 { font-size:14px; margin:0 0 10px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  label { font-size:12px; color:#4b5563; }
+  input[type=number],input[type=text] { width:74px; padding:5px 6px; border:1px solid var(--bd);
+         border-radius:6px; font-size:13px; }
+  input.wide { width:150px; }
+  button { border:1px solid var(--bd); background:#fff; border-radius:6px; padding:6px 12px;
+           font-size:13px; cursor:pointer; }
+  button.primary { background:var(--pri); border-color:var(--pri); color:#fff; }
+  button.danger  { background:var(--warn); border-color:var(--warn); color:#fff; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .tabs button.active { background:var(--pri); color:#fff; border-color:var(--pri); }
+  canvas { width:100%; border:1px solid var(--bd); border-radius:8px; background:#fafafa;
+           cursor:crosshair; display:block; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th,td { border-bottom:1px solid #eef1f4; padding:4px 6px; text-align:left; }
+  .swatch { display:inline-block; width:12px; height:12px; border:1px solid #999;
+            border-radius:2px; vertical-align:-1px; margin-right:4px; }
+  .muted { color:#6b7280; font-size:12px; }
+  .stat { font-size:22px; font-weight:700; }
+  .stat.bad { color:var(--warn); } .stat.good { color:var(--ok); }
+  .order { border:1px solid var(--bd); border-radius:8px; padding:8px; margin-bottom:8px; }
+  .order.open { border-color:#f59e0b; background:#fffbeb; }
+  .order.done { border-color:#bbf7d0; background:#f0fdf4; }
+  .pill { font-size:11px; padding:1px 7px; border-radius:999px; }
+  .pill.open { background:#f59e0b; color:#fff; } .pill.done { background:#16a34a; color:#fff; }
+  #msg { font-size:12px; min-height:18px; margin-top:6px; }
+  #msg.err { color:var(--warn); } #msg.ok { color:var(--ok); }
+  .scroll { max-height:230px; overflow:auto; }
+  details { margin-top:8px; } summary { cursor:pointer; font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>马赛克返工台</h1>
+  <span class="wall" id="wallInfo">加载中…</span>
+  <span class="muted" style="margin-left:auto">坐标为半开区间 [x1,x2)×[y1,y2)，原点左上</span>
+</header>
+
+<main>
+  <section class="card">
+    <div class="row tabs" id="viewTabs">
+      <button data-view="design" class="active">图样色</button>
+      <button data-view="laid">实铺色</button>
+      <button data-view="wrong">错色叠加</button>
+      <button id="refreshBtn" style="margin-left:auto">刷新</button>
+    </div>
+    <canvas id="board" width="720" height="720"></canvas>
+    <div class="muted" style="margin-top:6px">
+      在画布上按住鼠标拖出选框即可圈选格区；下方也可手填坐标。
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label>x1<input type="number" id="rx1" value="0"></label>
+      <label>y1<input type="number" id="ry1" value="0"></label>
+      <label>x2<input type="number" id="rx2" value="10"></label>
+      <label>y2<input type="number" id="ry2" value="10"></label>
+      <button id="clearSelBtn">清除圈选</button>
+      <button class="primary" id="countBtn">查错色砖数</button>
+      <button class="danger" id="orderBtn">按圈选开返工单</button>
+    </div>
+    <div>错色砖数：<span id="wrongStat" class="stat">—</span>
+      <span class="muted" id="wrongScope"></span></div>
+    <div id="msg"></div>
+    <details open><summary>错色 / 返工明细（矩形色区，非逐砖）</summary>
+      <div class="scroll"><table id="wrongTable">
+        <thead><tr><th>格区 [x1,y1,x2,y2)</th><th>应换色号</th><th>砖数</th></tr></thead>
+        <tbody></tbody></table></div>
+    </details>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>改稿 / 记工登记</h2>
+      <div class="row">
+        <label>层</label>
+        <button data-layer="design" class="layerBtn active">图样 design</button>
+        <button data-layer="laid" class="layerBtn">实铺 laid</button>
+      </div>
+      <div class="row">
+        <label>x1<input type="number" id="fx1" value="0"></label>
+        <label>y1<input type="number" id="fy1" value="0"></label>
+        <label>x2<input type="number" id="fx2" value="10"></label>
+        <label>y2<input type="number" id="fy2" value="10"></label>
+      </div>
+      <div class="row">
+        <label>色号<input type="text" class="wide" id="fcolor" placeholder="#3b82f6 或 R12"></label>
+        <button class="primary" id="addRectBtn">登记色区（后录覆盖重叠）</button>
+      </div>
+      <details><summary>施工 / 改稿记录</summary>
+        <div class="scroll"><table id="logTable">
+          <thead><tr><th>#</th><th>层</th><th>矩形</th><th>色号</th><th>来源</th><th>时间</th></tr></thead>
+          <tbody></tbody></table></div>
+      </details>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h2>返工单</h2>
+      <div class="muted">同一时刻只允许一张待完工单；确认按原单格区与色号更新实铺，重复确认不重复施工。</div>
+      <div id="orders" style="margin-top:8px"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const state = { wall:{width:4000,height:4000}, view:"design", layer:"design",
+                cells:{design:[],laid:[]}, wrong:{items:[]},
+                sel:null, scale:1 };
+
+async function api(url, opts={}) {
+  const res = await fetch(url, {headers:{"Content-Type":"application/json"}, ...opts});
+  const data = await res.json().catch(()=>({}));
+  if (!res.ok) throw new Error(data.error || ("HTTP "+res.status));
+  return data;
+}
+function flash(text, ok=false) { const m=$("msg"); m.textContent=text; m.className=ok?"ok":"err"; }
+
+function colorCss(c) {
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) return c;
+  let h=0; for (const ch of c) h=(h*31+ch.charCodeAt(0))%360;
+  return `hsl(${h},68%,55%)`;
+}
+function rectText(r){ return `[${r.x1},${r.y1},${r.x2},${r.y2})`; }
+
+async function loadWall() {
+  state.wall = await api("/api/wall");
+  $("wallInfo").textContent = `墙面 ${state.wall.width} × ${state.wall.height} 块砖`;
+}
+async function loadCells() {
+  state.cells.design = await api("/api/rects/design");
+  state.cells.laid   = await api("/api/rects/laid");
+  draw();
+}
+async function loadLogs() {
+  const logs = await api("/api/logs");
+  $("logTable").querySelector("tbody").innerHTML = logs.map(l =>
+    `<tr><td>${l.id}</td><td>${l.layer==="design"?"图样":"实铺"}</td>
+     <td>${rectText(l)}</td><td><span class="swatch" style="background:${colorCss(l.color)}"></span>${l.color}</td>
+     <td>${l.source}${l.order_id?("#"+l.order_id):""}</td><td class="muted">${l.created_at.replace("T"," ").replace("+00:00","")}</td></tr>`
+  ).join("");
+}
+async function loadOrders() {
+  const orders = await api("/api/orders");
+  $("orders").innerHTML = orders.length ? orders.map(o => `
+    <div class="order ${o.status}">
+      <div class="row" style="margin:0">
+        <strong>#${o.id} 返工单</strong>
+        <span class="pill ${o.status}">${o.status==="open"?"待完工":"已完工"}</span>
+        <span class="muted" style="margin-left:auto">${o.total_count} 块 · 格区 ${rectText(o)}</span>
+      </div>
+      <div class="scroll" style="max-height:140px;margin-top:6px">
+        <table><thead><tr><th>格区</th><th>应换色号</th><th>砖数</th></tr></thead>
+        <tbody>${o.items.map(it=>`<tr><td>${rectText(it)}</td>
+          <td><span class="swatch" style="background:${colorCss(it.color)}"></span>${it.color}</td>
+          <td>${it.count}</td></tr>`).join("")}</tbody></table>
+      </div>
+      ${o.status==="open" ? `<button class="primary" style="margin-top:6px"
+          onclick="completeOrder(${o.id})">确认完工</button>` :
+          `<div class="muted" style="margin-top:6px">完工于 ${(o.completed_at||"").replace("T"," ").replace("+00:00","")}</div>`}
+    </div>`).join("") : `<div class="muted">暂无返工单</div>`;
+}
+
+// ------------------------------------------------------------ canvas
+const cv=$("board"), ctx=cv.getContext("2d");
+function fitScale(){
+  const w=state.wall.width, h=state.wall.height;
+  state.scale = Math.min(cv.width/w, cv.height/h);
+}
+function toPx(r){ return [r.x1*state.scale, r.y1*state.scale,
+                          (r.x2-r.x1)*state.scale, (r.y2-r.y1)*state.scale]; }
+function drawRect(r,color,alpha=1){
+  const [x,y,w,h]=toPx(r);
+  ctx.globalAlpha=alpha; ctx.fillStyle=colorCss(color); ctx.fillRect(x,y,w,h);
+  ctx.globalAlpha=1; ctx.strokeStyle="rgba(0,0,0,.25)"; ctx.lineWidth=.5; ctx.strokeRect(x,y,w,h);
+}
+function draw(){
+  fitScale();
+  ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.fillStyle="#fff"; ctx.fillRect(0,0,cv.width,cv.height);
+  if (state.view==="wrong") {
+    state.cells.laid.forEach(c=>drawRect(c,c.color,.28));
+    state.wrong.items.forEach(c=>drawRect(c,c.color,1));
+  } else {
+    state.cells[state.view].forEach(c=>drawRect(c,c.color));
+  }
+  if (state.sel){
+    const [x,y,w,h]=toPx(state.sel);
+    ctx.strokeStyle="#dc2626"; ctx.lineWidth=2; ctx.setLineDash([6,4]);
+    ctx.strokeRect(x,y,w,h); ctx.setLineDash([]);
+  }
+}
+let dragging=false, startPt=null;
+cv.addEventListener("mousedown",e=>{
+  const rect=cv.getBoundingClientRect();
+  const sx=(e.clientX-rect.left)*cv.width/rect.width/state.scale;
+  const sy=(e.clientY-rect.top)*cv.height/rect.height/state.scale;
+  dragging=true; startPt={x:sx,y:sy};
+});
+cv.addEventListener("mousemove",e=>{
+  if(!dragging) return;
+  const rect=cv.getBoundingClientRect();
+  const cx=(e.clientX-rect.left)*cv.width/rect.width/state.scale;
+  const cy=(e.clientY-rect.top)*cv.height/rect.height/state.scale;
+  const x1=Math.max(0,Math.floor(Math.min(startPt.x,cx)));
+  const y1=Math.max(0,Math.floor(Math.min(startPt.y,cy)));
+  const x2=Math.min(state.wall.width,Math.ceil(Math.max(startPt.x,cx)));
+  const y2=Math.min(state.wall.height,Math.ceil(Math.max(startPt.y,cy)));
+  if(x2>x1&&y2>y1){ state.sel={x1,y1,x2,y2}; syncSelInputs(); draw(); }
+});
+addEventListener("mouseup",()=>{ if(dragging){ dragging=false; }});
+function syncSelInputs(){
+  if(!state.sel) return;
+  $("rx1").value=state.sel.x1; $("ry1").value=state.sel.y1;
+  $("rx2").value=state.sel.x2; $("ry2").value=state.sel.y2;
+}
+function selFromInputs(){
+  return {x1:+$("rx1").value,y1:+$("ry1").value,x2:+$("rx2").value,y2:+$("ry2").value};
+}
+
+// ------------------------------------------------------------ actions
+async function queryWrong(region){
+  const data = await api("/api/wrong/rects",{method:"POST",body:JSON.stringify(region||{})});
+  state.wrong = data;
+  $("wrongStat").textContent = data.wrong_count;
+  $("wrongStat").className = "stat "+(data.wrong_count?"bad":"good");
+  $("wrongScope").textContent = region ? ("区域 "+rectText(data.region)) : "（全墙）";
+  $("wrongTable").querySelector("tbody").innerHTML = data.items.map(it=>
+    `<tr><td>${rectText(it)}</td>
+     <td><span class="swatch" style="background:${colorCss(it.color)}"></span>${it.color}</td>
+     <td>${it.count}</td></tr>`).join("");
+  draw();
+}
+window.completeOrder = async id => {
+  try {
+    const r = await api(`/api/orders/${id}/complete`,{method:"POST"});
+    flash(r.applied ? `#${id} 已按原单完工，实铺已更新` : `#${id} 已是完工状态，实铺未改动`, true);
+    await refreshAll();
+  } catch(e){ flash(e.message); }
+};
+async function refreshAll(){
+  await Promise.all([loadCells(),loadLogs(),loadOrders()]);
+  await queryWrong(state.sel);
+}
+
+$("viewTabs").addEventListener("click",e=>{
+  if(!e.target.dataset.view) return;
+  state.view=e.target.dataset.view;
+  document.querySelectorAll("#viewTabs button").forEach(b=>
+    b.classList.toggle("active",b.dataset.view===state.view));
+  draw();
+});
+document.querySelectorAll(".layerBtn").forEach(b=>b.addEventListener("click",()=>{
+  state.layer=b.dataset.layer;
+  document.querySelectorAll(".layerBtn").forEach(x=>
+    x.classList.toggle("active",x===b));
+}));
+$("addRectBtn").onclick = async ()=>{
+  const payload={x1:+$("fx1").value,y1:+$("fy1").value,x2:+$("fx2").value,
+                 y2:+$("fy2").value,color:$("fcolor").value};
+  try { await api(`/api/rects/${state.layer}`,{method:"POST",body:JSON.stringify(payload)});
+    flash("色区已登记（重叠处以本次为准）",true); await refreshAll();
+  } catch(e){ flash(e.message); }
+};
+$("countBtn").onclick = async ()=>{
+  try { await queryWrong(state.sel || selFromInputs()); }
+  catch(e){ flash(e.message); }
+};
+$("orderBtn").onclick = async ()=>{
+  const region = state.sel || selFromInputs();
+  try {
+    const o = await api("/api/orders",{method:"POST",body:JSON.stringify(region)});
+    flash(`返工单 #${o.id} 已开立，共 ${o.total_count} 块`,true);
+    await loadOrders(); await queryWrong(region);
+  } catch(e){ flash(e.message); }
+};
+$("clearSelBtn").onclick = ()=>{ state.sel=null; draw(); };
+$("refreshBtn").onclick = ()=>refreshAll().then(()=>flash("已刷新",true)).catch(e=>flash(e.message));
+["rx1","ry1","rx2","ry2"].forEach(id=>$(id).addEventListener("change",()=>{
+  state.sel=selFromInputs(); draw();
+}));
+
+(async function init(){
+  try {
+    await loadWall(); await loadCells(); await loadOrders(); await loadLogs();
+    await queryWrong();
+  } catch(e){ flash(e.message); }
+})();
+</script>
+</body>
+</html>
