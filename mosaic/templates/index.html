@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>马赛克返工台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script>
+    window.MOSAIC_CONFIG = {maxWall: {{ max_wall }}, maxColour: {{ max_colour }}};
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>马赛克返工台</h1>
+    <span class="sub">图样与实铺按矩形登记 · 错色砖统计不逐砖展开</span>
+    <span id="conn-status" class="pill">未选墙面</span>
+  </header>
+
+  <main class="layout">
+    <aside class="panel">
+      <section>
+        <h2>墙面</h2>
+        <div class="row">
+          <select id="wall-select" aria-label="选择墙面"></select>
+          <button id="wall-reload" class="ghost" title="刷新">↻</button>
+        </div>
+        <form id="wall-form" class="stack">
+          <input id="wall-name" placeholder="墙面名称" maxlength="60">
+          <div class="row">
+            <input id="wall-width" type="number" min="1" placeholder="宽（砖）" required>
+            <input id="wall-height" type="number" min="1" placeholder="高（砖）" required>
+          </div>
+          <button type="submit">新建墙面</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>登记矩形</h2>
+        <div class="row">
+          <label class="radio"><input type="radio" name="layer" value="design" checked> 设计图样</label>
+          <label class="radio"><input type="radio" name="layer" value="built"> 实铺记录</label>
+        </div>
+        <div class="row">
+          <label class="field grow">色号
+            <input id="colour-input" type="number" min="0" max="{{ max_colour }}" value="1">
+          </label>
+          <label class="field grow">操作
+            <select id="draw-mode">
+              <option value="draw">拖拽画矩形</option>
+              <option value="select">拖拽圈选区域</option>
+            </select>
+          </label>
+        </div>
+        <div class="row coord-row">
+          <label class="field">x0<input id="rect-x0" type="number" min="0"></label>
+          <label class="field">y0<input id="rect-y0" type="number" min="0"></label>
+          <label class="field">x1<input id="rect-x1" type="number" min="0"></label>
+          <label class="field">y1<input id="rect-y1" type="number" min="0"></label>
+        </div>
+        <button id="rect-submit">按坐标登记</button>
+        <p class="hint">画布上拖拽即可登记；同层重叠处以后登记的颜色为准。实铺可以用“无颜色”表示未铺。</p>
+        <button id="rect-clear-colour" class="ghost small">登记无颜色矩形</button>
+      </section>
+
+      <section>
+        <h2>错色统计</h2>
+        <div class="row">
+          <button id="stats-full">整墙错色砖数</button>
+          <button id="stats-selection" class="ghost">统计圈选区域</button>
+        </div>
+        <div id="stats-box" class="stats-box empty">尚未统计</div>
+      </section>
+
+      <section>
+        <h2>返工单</h2>
+        <div class="row">
+          <button id="order-preview" class="ghost">预览圈选区返工</button>
+          <button id="order-create">开返工单</button>
+        </div>
+        <p class="hint">一张墙面同时只能有一张待完工单；开单期间仍可改图样。</p>
+        <div id="order-preview-box" class="preview-box empty">尚未预览</div>
+      </section>
+
+      <section>
+        <h2>工单记录</h2>
+        <div id="orders-list" class="orders empty">暂无工单</div>
+      </section>
+    </aside>
+
+    <section class="canvas-panel">
+      <div class="canvas-toolbar">
+        <div class="row">
+          <span class="view-label">显示</span>
+          <label class="radio"><input type="radio" name="view" value="errors" checked> 错色</label>
+          <label class="radio"><input type="radio" name="view" value="design"> 图样</label>
+          <label class="radio"><input type="radio" name="view" value="built"> 实铺</label>
+        </div>
+        <span id="wall-size" class="pill">—</span>
+        <span id="cursor-readout" class="readout"></span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="wall-canvas" width="900" height="700"></canvas>
+        <div id="canvas-empty" class="canvas-empty">先选择或新建一面墙</div>
+      </div>
+      <div class="legend">
+        <span class="legend-title">已铺错的设计色号</span>
+        <div id="legend-items" class="legend-items"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
